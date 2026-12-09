@@ -2,11 +2,9 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from threading import Barrier
 
+import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-from app.db import SessionLocal
-from app.main import app
 from tools.seed import seed
 
 
@@ -124,7 +122,7 @@ def test_concurrent_last_item(client, sql):
     barrier = Barrier(2)
 
     def buy(user):
-        with TestClient(app) as other:
+        with httpx.Client(base_url=client.base_url, timeout=10, trust_env=False) as other:
             barrier.wait(timeout=10)
             return other.post("/orders", json=payload([{"product_id": 4, "quantity": 1}], user=user))
 
@@ -141,7 +139,7 @@ def test_concurrent_cancellation(client, sql):
     barrier = Barrier(2)
 
     def cancel(_):
-        with TestClient(app) as other:
+        with httpx.Client(base_url=client.base_url, timeout=10, trust_env=False) as other:
             barrier.wait(timeout=10)
             return other.post(f"/orders/{order_id}/cancel")
 
@@ -152,10 +150,10 @@ def test_concurrent_cancellation(client, sql):
     assert sql("SELECT stock FROM products WHERE id=1")[0]["stock"] == 10
 
 
-def test_seed_idempotent_preserves_current_stock(client, snapshot):
+def test_seed_idempotent_preserves_current_stock(client, snapshot, db_session_factory):
     assert client.post("/orders", json=payload()).status_code == 201
     before = snapshot()
-    with SessionLocal.begin() as db:
+    with db_session_factory.begin() as db:
         seed(db)
     assert snapshot() == before
 

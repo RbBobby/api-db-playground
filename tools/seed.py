@@ -2,7 +2,6 @@
 from decimal import Decimal
 
 from sqlalchemy import select, text
-from app.db import SessionLocal
 from app.models import Product, User
 
 USERS = [("Алексей", "alex@example.com"), ("Мария", "maria@example.com"), ("Иван", "ivan@example.com")]
@@ -31,6 +30,8 @@ def seed(session):
 
 
 def main():
+    from app.db import SessionLocal
+
     with SessionLocal.begin() as session:
         seed(session)
 

@@ -1,6 +1,9 @@
 .git
 .env
+tests/.env
 .venv
+.venv311
+allure-results
 __pycache__
 .pytest_cache
 *.pyc

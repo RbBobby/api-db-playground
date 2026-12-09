@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug API + PostgreSQL tests",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "tests.run_tests",
+      "python": "${workspaceFolder}/.venv311/bin/python",
+      "envFile": "${workspaceFolder}/tests/.env",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "-q",
+        "-m",
+        "database"
+      ],
+      "console": "integratedTerminal",
+      "subProcess": true
+    }
+  ]
+}
