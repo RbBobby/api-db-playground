@@ -14,30 +14,46 @@ class TestOrdersDatabase:
     @allure.story("Создание заказа")
     @allure.title("В базе заказ связан с покупателем и обоими товарами")
     def test_order_links_customer_and_products(self, orders_service, orders_db_service, two_order_items):
+        USER_ID = 2
+        EXPECTED_EMAIL = "maria@example.com"
+        NOTEBOOK_PRICE = Decimal("100.00")
+        PEN_PRICE = Decimal("25.50")
+        NOTEBOOK_QTY = 2
+        PEN_QTY = 3
+
+        expected_items_payload = [
+            {"product_id": 1, "quantity": NOTEBOOK_QTY},
+            {"product_id": 2, "quantity": PEN_QTY}
+        ]
+        expected_total_amount = NOTEBOOK_PRICE * NOTEBOOK_QTY + PEN_PRICE * PEN_QTY
+
+        expected_db_details = [
+            {
+                "email": EXPECTED_EMAIL,
+                "status": "created",
+                "total_amount": Decimal(expected_total_amount),
+                "product_id": 1,
+                "quantity": NOTEBOOK_QTY,
+                "unit_price": NOTEBOOK_PRICE,
+            },
+            {
+                "email": EXPECTED_EMAIL,
+                "status": "created",
+                "total_amount": Decimal(expected_total_amount),
+                "product_id": 2,
+                "quantity": PEN_QTY,
+                "unit_price": PEN_PRICE,
+            },
+        ]
         order = orders_service.create_order(user_id=2, items=two_order_items)
 
-        with allure.step("Сверить владельца, сумму и позиции созданного заказа"):
-            assert order.user_id == 2
+        with allure.step("Проверка покупателя, cумму и корректность созданного заказа"):
+            assert order.user_id == USER_ID
             assert order.status == "created"
-            assert order.total_amount == Decimal("276.50")
-            assert orders_db_service.order_details(order.id) == [
-                {
-                    "email": "maria@example.com",
-                    "status": "created",
-                    "total_amount": Decimal("276.50"),
-                    "product_id": 1,
-                    "quantity": 2,
-                    "unit_price": Decimal("100.00"),
-                },
-                {
-                    "email": "maria@example.com",
-                    "status": "created",
-                    "total_amount": Decimal("276.50"),
-                    "product_id": 2,
-                    "quantity": 3,
-                    "unit_price": Decimal("25.50"),
-                },
-            ]
+            assert order.total_amount == expected_total_amount
+
+            actual_db_details = orders_db_service.order_details(order.id)
+            assert actual_db_details == expected_db_details
 
     @allure.story("Список заказов пользователя")
     @allure.title("API возвращает только заказы выбранного пользователя")
@@ -58,7 +74,7 @@ class TestOrdersDatabase:
     @allure.story("Отмена заказа")
     @allure.title("Отмена возвращает остатки и сохраняет историю заказа")
     def test_cancel_restores_stock_and_keeps_history(
-        self, orders_service, orders_db_service, products_db_service, two_order_items, snapshot
+            self, orders_service, orders_db_service, products_db_service, two_order_items, snapshot
     ):
         initial_stock = products_db_service.stocks()
         order = orders_service.create_order(user_id=1, items=two_order_items)
@@ -89,3 +105,26 @@ class TestOrdersDatabase:
             after_cancel = snapshot()
             assert orders_service.cancel_order(order.id) == cancelled
             assert snapshot() == after_cancel
+
+    @allure.story("Полный цикл заказа")
+    @allure.title("Создание и отмена заказа восстанавливают остаток товара")
+    def test_create_and_cancel_order_restores_stock(self, orders_service, orders_db_service):
+        PRODUCT_ID = 4
+        USER_ID = 1
+        # 1. Узнаем начальный остаток через БД
+        initial_stock = orders_db_service.get_product_stock(PRODUCT_ID)
+        order_items = [{"product_id": PRODUCT_ID, "quantity": 1}]
+        order = orders_service.create_order(user_id=USER_ID, items=order_items)
+        assert order.status == "created"
+
+        stock_after_create = orders_db_service.get_product_stock(PRODUCT_ID)
+        assert stock_after_create == initial_stock - 1
+
+        cancel_response = orders_service.cancel_order(order.id)
+        assert cancel_response.status == "cancelled"
+
+        final_stock = orders_db_service.get_product_stock(PRODUCT_ID)
+        assert final_stock == initial_stock
+
+        db_order = orders_db_service.order_details(order.id)
+        assert db_order[0]["status"] == "cancelled"
