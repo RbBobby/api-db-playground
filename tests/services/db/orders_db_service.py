@@ -46,3 +46,11 @@ class OrdersDbService:
             "SELECT status, cancelled_at, total_amount FROM orders WHERE id = :order_id",
             order_id=order_id,
         )
+
+    @allure.step("Прочитать текущий остаток товара {product_id} из PostgreSQL")
+    def get_product_stock(self, product_id: int) -> int:
+        result = self.db_client.execute(
+            "SELECT stock FROM products WHERE id = :product_id",
+            product_id=product_id,
+        )
+        return result[0]["stock"] if result else 0
